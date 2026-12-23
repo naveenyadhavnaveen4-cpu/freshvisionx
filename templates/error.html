@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}{{ code }} {{ title }} — {{ app_name }}{% endblock %}
+
+{% block content %}
+<section class="empty-state error-page">
+  <div class="error-code">{{ code }}</div>
+  <h1>{{ title }}</h1>
+  <p>{{ message }}</p>
+  <div class="header-actions" style="justify-content:center;margin-top:1rem;">
+    <a href="{{ url_for('index') }}" class="btn btn-primary">Back to Inspect</a>
+    <a href="{{ url_for('dashboard') }}" class="btn btn-outline">Open Dashboard</a>
+  </div>
+</section>
+{% endblock %}

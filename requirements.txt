@@ -1,0 +1,23 @@
+# FreshVision AI - Python Dependencies
+# Compatible with Python 3.10–3.14 (TensorFlow 2.22+ supports Python 3.14;
+# for Python 3.10–3.12, tensorflow>=2.16.1,<2.23 works cleanly).
+
+tensorflow>=2.16.1
+numpy>=1.26.4
+pandas>=2.2.0
+opencv-python-headless>=4.9.0
+Pillow>=10.3.0
+matplotlib>=3.8.4
+scikit-learn>=1.4.2
+Flask>=3.0.3
+reportlab>=4.1.0
+Werkzeug>=3.0.3
+
+# Optional: automated public dataset download
+# kagglehub>=0.3.0
+# datasets>=2.19.0
+# huggingface_hub>=0.23.0
+
+# Development & testing
+pytest>=8.1.0
+gunicorn

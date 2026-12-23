@@ -1,0 +1,460 @@
+{% extends "base.html" %}
+{% block title %}{{ inspection.produce_category }} — {{ inspection.freshness_result }} | {{ app_name }}{% endblock %}
+
+{% block content %}
+{# --- Presentation-only helpers (no model/API changes) --- #}
+{% set fr_status = (inspection.freshness_result or 'Unknown')|lower %}
+{% set is_fresh = fr_status == 'fresh' %}
+{% set is_rotten = fr_status == 'rotten' %}
+{% set conf_pct = inspection.confidence_pct if inspection.confidence_pct is defined else ((inspection.confidence|float) * 100.0) %}
+{% set conf_clamped = [0.0, [conf_pct|float, 100.0]|min]|max %}
+
+{# Fruit & vegetable emoji map #}
+{% set emoji_map = {
+  'apple': '🍎',
+  'banana': '🍌',
+  'orange': '🍊',
+  'mango': '🥭',
+  'strawberry': '🍓',
+  'potato': '🥔',
+  'cucumber': '🥒',
+  'carrot': '🥕',
+  'tomato': '🍅',
+  'bell pepper': '🫑',
+  'capsicum': '🫑',
+  'grape': '🍇',
+  'lemon': '🍋',
+  'peach': '🍑',
+  'pear': '🍐',
+  'onion': '🧅',
+  'cabbage': '🥬',
+  'guava': '🍐',
+  'pomegranate': '🍎',
+  'okra': '🥒',
+  'bitter gourd': '🥒'
+} %}
+{% set produce_key = (inspection.produce_category or '')|lower|trim %}
+{% set produce_emoji = emoji_map.get(produce_key, '🥗') %}
+
+{# Conservative visual storage tip map #}
+{% set shelf_life_map = {
+  'strawberry': '2–3 days',
+  'banana': '3–4 days',
+  'tomato': '3–5 days',
+  'mango': '3–5 days',
+  'cucumber': '4–6 days',
+  'bell pepper': '5–7 days',
+  'apple': '7–14 days',
+  'orange': '7–14 days',
+  'carrot': '7–14 days',
+  'potato': '14–21 days',
+  'grape': '5–7 days',
+  'lemon': '10–14 days',
+  'peach': '2–4 days',
+  'pear': '4–7 days',
+  'onion': '14–21 days',
+  'cabbage': '7–14 days'
+} %}
+{% set shelf_life = shelf_life_map.get(produce_key, '3–5 days') %}
+
+{% if is_rotten %}
+  {% set tip_icon = '🗑️' %}
+  {% set tip_title = 'Discard' %}
+  {% set tip_body = 'Visible spoilage cues were detected. Discard rather than consume.' %}
+  {% set tip_tone = 'rotten' %}
+{% elif is_fresh %}
+  {% if conf_clamped >= 80 %}
+    {% set tip_icon = '🧊' %}
+    {% set tip_title = 'Safe to store ' ~ shelf_life %}
+    {% set tip_body = 'Store cool and dry (or refrigerate as appropriate). Recheck before eating.' %}
+    {% set tip_tone = 'fresh' %}
+  {% elif conf_clamped >= 55 %}
+    {% set tip_icon = '⏱️' %}
+    {% set tip_title = 'Eat soon' %}
+    {% set tip_body = 'Moderate confidence — inspect by smell and touch, enjoy within 1–2 days.' %}
+    {% set tip_tone = 'soon' %}
+  {% else %}
+    {% set tip_icon = '👀' %}
+    {% set tip_title = 'Eat soon — inspect first' %}
+    {% set tip_body = 'Low confidence result. Check texture, color, and odor carefully.' %}
+    {% set tip_tone = 'soon' %}
+  {% endif %}
+{% else %}
+  {% set tip_icon = '🔎' %}
+  {% set tip_title = 'Inspect manually' %}
+  {% set tip_body = 'Freshness is unclear. Check firmness, smell, and appearance.' %}
+  {% set tip_tone = 'unknown' %}
+{% endif %}
+
+{# Freshness Score bar widths #}
+{% set total_fr = (fresh_prob_sum|float) + (rotten_prob_sum|float) %}
+{% if total_fr > 0 %}
+  {% set fresh_bar_pct = ((fresh_prob_sum|float) / total_fr * 100.0)|round(2) %}
+  {% set rotten_bar_pct = (100.0 - fresh_bar_pct)|round(2) %}
+{% elif is_fresh %}
+  {% set fresh_bar_pct = conf_clamped|round(2) %}
+  {% set rotten_bar_pct = (100.0 - fresh_bar_pct)|round(2) %}
+{% elif is_rotten %}
+  {% set rotten_bar_pct = conf_clamped|round(2) %}
+  {% set fresh_bar_pct = (100.0 - rotten_bar_pct)|round(2) %}
+{% else %}
+  {% set fresh_bar_pct = 50.0 %}
+  {% set rotten_bar_pct = 50.0 %}
+{% endif %}
+
+{% set top3 = (inspection.top_predictions or [])[:3] %}
+
+{# Big circular gauge geometry: r=80, circumference = 2 * pi * 80 ≈ 502.65 #}
+{% set ring_circ = 502.65 %}
+{% set ring_offset = ring_circ * (1.0 - conf_clamped / 100.0) %}
+
+<div class="fv-results fv-tone-{% if is_fresh %}fresh{% elif is_rotten %}rotten{% else %}unknown{% endif %}" id="fvResultsRoot">
+  <!-- Vivid ambient gradient mesh -->
+  <div class="fv-ambient-bg" aria-hidden="true">
+    <span class="fv-orb fv-orb-1"></span>
+    <span class="fv-orb fv-orb-2"></span>
+    <span class="fv-orb fv-orb-3"></span>
+    <span class="fv-grid-overlay"></span>
+  </div>
+
+  <!-- Top Utility Bar -->
+  <header class="fv-res-topbar fv-fade" style="--fv-delay: 0ms;">
+    <div class="fv-res-id-group">
+      <a href="{{ url_for('history') }}" class="fv-back-chip">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="15 18 9 12 15 6"/></svg>
+        History
+      </a>
+      <span class="fv-id-pill">
+        <span class="fv-id-dot"></span>
+        <span class="mono">{{ inspection.inspection_id }}</span>
+      </span>
+      <span class="fv-res-time">{{ inspection.created_at }}</span>
+    </div>
+
+    <div class="fv-res-actions">
+      <button type="button" class="fv-theme-toggle" id="fvThemeToggle" aria-label="Toggle dark or light appearance" title="Switch dark / light theme">
+        <span class="fv-theme-icon fv-icon-sun" aria-hidden="true">☀️</span>
+        <span class="fv-theme-icon fv-icon-moon" aria-hidden="true">🌙</span>
+      </button>
+      <a href="{{ url_for('download_pdf', inspection_id=inspection.inspection_id) }}" class="fv-glass-btn">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        PDF
+      </a>
+      <a href="{{ url_for('download_csv') }}" class="fv-glass-btn fv-hide-xs">CSV</a>
+      <a href="{{ url_for('index') }}" class="fv-scan-btn fv-scan-btn-sm">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+        Scan another
+      </a>
+    </div>
+  </header>
+
+  <!-- BIG HERO GLASS CARD: Left Image w/ Grad-CAM Toggle | Right Verdict + Big Gauge -->
+  <section class="fv-glass fv-hero-card fv-fade" style="--fv-delay: 60ms;">
+    <!-- Left Column: Uploaded Image Card with Built-In Grad-CAM Toggle -->
+    <div class="fv-hero-media">
+      <div class="fv-image-frame">
+        {% set hero_src = inspection.image_url or inspection.overlay_url or inspection.heatmap_url %}
+        {% if hero_src %}
+          <img
+            id="fvHeroImg"
+            src="{{ hero_src }}"
+            data-original-src="{{ inspection.image_url or '' }}"
+            data-heatmap-src="{{ inspection.heatmap_url or '' }}"
+            data-overlay-src="{{ inspection.overlay_url or '' }}"
+            alt="Uploaded {{ inspection.produce_category }} image"
+            class="fv-hero-img"
+            data-lightbox
+            data-caption="{{ produce_emoji }} {{ inspection.produce_category }} — {{ inspection.freshness_result|upper }}"
+          >
+        {% else %}
+          <div class="fv-img-empty">
+            <span>📷</span>
+            <p>Uploaded image unavailable</p>
+          </div>
+        {% endif %}
+
+        <!-- Floating verdict badge -->
+        <span class="fv-floating-badge {% if is_fresh %}fv-badge-fresh{% elif is_rotten %}fv-badge-rotten{% else %}fv-badge-unknown{% endif %}">
+          {% if is_fresh %}✅ FRESH{% elif is_rotten %}⚠️ ROTTEN{% else %}❓ {{ (inspection.freshness_result or 'UNKNOWN')|upper }}{% endif %}
+        </span>
+
+        <!-- Direct Grad-CAM toggle overlay on the uploaded image card -->
+        {% if inspection.image_url and (inspection.overlay_url or inspection.heatmap_url) %}
+          <div class="fv-hero-img-toggle" role="tablist" aria-label="Image view toggle">
+            <button type="button" class="fv-img-pill is-active" data-hero-view="original" role="tab" aria-selected="true">Original</button>
+            {% if inspection.overlay_url %}
+              <button type="button" class="fv-img-pill" data-hero-view="overlay" role="tab" aria-selected="false">Grad-CAM</button>
+            {% endif %}
+            {% if inspection.heatmap_url %}
+              <button type="button" class="fv-img-pill" data-hero-view="heatmap" role="tab" aria-selected="false">Heatmap</button>
+            {% endif %}
+          </div>
+        {% endif %}
+      </div>
+
+      <div class="fv-file-caption">
+        <span class="fv-file-name" title="{{ inspection.original_filename or inspection.image_filename }}">
+          🖼️ {{ inspection.original_filename or inspection.image_filename }}
+        </span>
+        {% if inspection.model_version %}
+          <span class="fv-model-chip">{{ inspection.model_version }}</span>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Right Column: Huge Status Badge, Emoji Produce, Big 2-Decimal Circular Gauge & Tip -->
+    <div class="fv-hero-result">
+      <div class="fv-verdict-row">
+        <span class="fv-status-badge fv-status-badge-xl {% if is_fresh %}fv-badge-fresh{% elif is_rotten %}fv-badge-rotten{% else %}fv-badge-unknown{% endif %}">
+          {% if is_fresh %}
+            <span class="fv-badge-emoji" aria-hidden="true">✅</span> FRESH
+          {% elif is_rotten %}
+            <span class="fv-badge-emoji" aria-hidden="true">⚠️</span> ROTTEN
+          {% else %}
+            <span class="fv-badge-emoji" aria-hidden="true">❓</span> {{ (inspection.freshness_result or 'UNKNOWN')|upper }}
+          {% endif %}
+        </span>
+        <span class="fv-eyebrow-soft">AI Visual Estimate</span>
+      </div>
+
+      <h1 class="fv-produce-title">
+        <span class="fv-produce-emoji" aria-hidden="true">{{ produce_emoji }}</span>
+        <span>{{ inspection.produce_category }}</span>
+      </h1>
+
+      <!-- Big Animated Circular Gauge + Short Storage Tip -->
+      <div class="fv-gauge-tip-row">
+        <div
+          class="fv-gauge fv-gauge-lg"
+          data-confidence="{{ '%.2f'|format(conf_clamped) }}"
+          data-circumference="{{ ring_circ }}"
+          role="img"
+          aria-label="Confidence percentage {{ '%.2f'|format(conf_clamped) }} percent"
+        >
+          <svg viewBox="0 0 196 196" class="fv-gauge-svg">
+            <defs>
+              <linearGradient id="fvGaugeGradFresh" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#4ade80"/>
+                <stop offset="50%" stop-color="#10b981"/>
+                <stop offset="100%" stop-color="#047857"/>
+              </linearGradient>
+              <linearGradient id="fvGaugeGradRotten" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#fb7185"/>
+                <stop offset="50%" stop-color="#ef4444"/>
+                <stop offset="100%" stop-color="#991b1b"/>
+              </linearGradient>
+              <linearGradient id="fvGaugeGradUnknown" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#fde047"/>
+                <stop offset="100%" stop-color="#d97706"/>
+              </linearGradient>
+            </defs>
+            <circle class="fv-gauge-track" cx="98" cy="98" r="80"/>
+            <circle
+              class="fv-gauge-arc"
+              cx="98" cy="98" r="80"
+              stroke="url(#{% if is_fresh %}fvGaugeGradFresh{% elif is_rotten %}fvGaugeGradRotten{% else %}fvGaugeGradUnknown{% endif %})"
+              stroke-dasharray="{{ ring_circ }}"
+              stroke-dashoffset="{{ ring_circ }}"
+              data-target-offset="{{ '%.2f'|format(ring_offset) }}"
+              transform="rotate(-90 98 98)"
+            />
+          </svg>
+          <div class="fv-gauge-center">
+            <span class="fv-gauge-value" id="fvGaugeValue">{{ "%.2f"|format(conf_clamped) }}%</span>
+            <span class="fv-gauge-label">Confidence</span>
+          </div>
+        </div>
+
+        <div class="fv-tip-card fv-tip-{{ tip_tone }}">
+          <div class="fv-tip-head">
+            <span class="fv-tip-icon-bubble" aria-hidden="true">{{ tip_icon }}</span>
+            <div>
+              <span class="fv-tip-kicker">Quick Tip</span>
+              <div class="fv-tip-title">{{ tip_title }}</div>
+            </div>
+          </div>
+          <p class="fv-tip-body">{{ tip_body }}</p>
+        </div>
+      </div>
+
+      {% if inspection.explanation %}
+        <p class="fv-summary-text">{{ inspection.explanation }}</p>
+      {% endif %}
+
+      <div class="fv-hero-cta">
+        <a href="{{ url_for('index') }}" class="fv-scan-btn fv-scan-btn-lg">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+          Scan another
+        </a>
+        <a href="{{ url_for('download_pdf', inspection_id=inspection.inspection_id) }}" class="fv-glass-btn fv-glass-btn-lg">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><polyline points="9 15 12 18 15 15"/></svg>
+          Download PDF Report
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- FRESHNESS SCORE BAR -->
+  <section class="fv-glass fv-score-card fv-fade" style="--fv-delay: 140ms;">
+    <div class="fv-card-head">
+      <div>
+        <h2>Freshness Score</h2>
+        <p class="fv-card-sub">Fresh probability vs. rotten probability</p>
+      </div>
+      <div class="fv-score-pills">
+        <span class="fv-score-pill fresh">✅ Fresh {{ "%.2f"|format(fresh_bar_pct) }}%</span>
+        <span class="fv-score-pill rotten">⚠️ Rotten {{ "%.2f"|format(rotten_bar_pct) }}%</span>
+      </div>
+    </div>
+
+    <div class="fv-score-track" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ fresh_bar_pct }}" aria-label="Freshness Score: {{ fresh_bar_pct }}% fresh vs {{ rotten_bar_pct }}% rotten">
+      <div class="fv-score-seg fv-seg-fresh" data-target-width="{{ fresh_bar_pct }}" style="width: {{ fresh_bar_pct }}%;">
+        {% if fresh_bar_pct >= 14 %}
+          <span>{{ "%.1f"|format(fresh_bar_pct) }}%</span>
+        {% endif %}
+      </div>
+      <div class="fv-score-seg fv-seg-rotten" data-target-width="{{ rotten_bar_pct }}" style="width: {{ rotten_bar_pct }}%;">
+        {% if rotten_bar_pct >= 14 %}
+          <span>{{ "%.1f"|format(rotten_bar_pct) }}%</span>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="fv-score-footnote">
+      <span>Fresh (Top-5 sum): <strong>{{ "%.2f"|format(fresh_prob_sum) }}%</strong></span>
+      <span>Rotten (Top-5 sum): <strong>{{ "%.2f"|format(rotten_prob_sum) }}%</strong></span>
+    </div>
+  </section>
+
+  <!-- 2-COLUMN BENTO: Top 3 Predictions | Grad-CAM Side-by-Side Comparison -->
+  <div class="fv-bento-grid">
+    <!-- Top 3 Predictions -->
+    <section class="fv-glass fv-card fv-fade" style="--fv-delay: 210ms;">
+      <div class="fv-card-head">
+        <div>
+          <h2>Top 3 Predictions</h2>
+          <p class="fv-card-sub">Top Class Probabilities</p>
+        </div>
+        <span class="fv-chip-subtle">Ranked</span>
+      </div>
+
+      {% if top3 %}
+        <div class="fv-top3-list">
+          {% for p in top3 %}
+            {% set pct = (p.confidence_pct if p.confidence_pct is defined else ((p.confidence|float) * 100.0))|float %}
+            {% set p_clamped = [0.0, [pct, 100.0]|min]|max %}
+            {% set pf = (p.freshness or 'Unknown')|lower %}
+            {% set p_key = (p.produce or '')|lower|trim %}
+            {% set p_emoji = emoji_map.get(p_key, '🥗') %}
+            <div class="fv-pred-item {% if loop.first %}is-top{% endif %}">
+              <div class="fv-pred-meta">
+                <div class="fv-pred-left">
+                  <span class="fv-rank-badge">#{{ loop.index }}</span>
+                  <span class="fv-pred-emoji" aria-hidden="true">{{ p_emoji }}</span>
+                  <span class="fv-pred-name">{{ p.produce }}</span>
+                  <span class="fv-mini-pill {% if pf == 'fresh' %}fresh{% elif pf == 'rotten' %}rotten{% else %}unknown{% endif %}">
+                    {% if pf == 'fresh' %}✅ Fresh{% elif pf == 'rotten' %}⚠️ Rotten{% else %}{{ p.freshness }}{% endif %}
+                  </span>
+                </div>
+                <span class="fv-pred-pct">{{ "%.2f"|format(p_clamped) }}%</span>
+              </div>
+              <div class="fv-pred-track">
+                <div
+                  class="fv-pred-fill {% if pf == 'fresh' %}fresh{% elif pf == 'rotten' %}rotten{% else %}unknown{% endif %}"
+                  data-target-width="{{ '%.2f'|format(p_clamped) }}"
+                  style="width: {{ '%.2f'|format(p_clamped) }}%;"
+                ></div>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="fv-empty-inline">
+          Prediction ranking details are not available for this record.
+        </div>
+      {% endif %}
+    </section>
+
+    <!-- Grad-CAM Explainability: Side-by-Side + Toggle -->
+    <section class="fv-glass fv-card fv-gradcam-panel fv-fade" style="--fv-delay: 280ms;" id="fvGradcamPanel">
+      <div class="fv-card-head fv-card-head-wrap">
+        <div>
+          <h2>Grad-CAM Heatmap</h2>
+          <p class="fv-card-sub">Visual regions influencing the prediction</p>
+        </div>
+
+        <div class="fv-seg-toggle" role="tablist" aria-label="Grad-CAM view mode">
+          <button type="button" class="fv-seg-btn is-active" data-cam-mode="both" role="tab" aria-selected="true">Side by Side</button>
+          <button type="button" class="fv-seg-btn" data-cam-mode="original" role="tab" aria-selected="false">Original</button>
+          <button type="button" class="fv-seg-btn" data-cam-mode="heatmap" role="tab" aria-selected="false">Heatmap</button>
+        </div>
+      </div>
+
+      {% if inspection.gradcam_warning %}
+        <div class="fv-inline-warn">{{ inspection.gradcam_warning }}</div>
+      {% endif %}
+
+      <div class="fv-cam-stage mode-both" id="fvCamStage">
+        <figure class="fv-cam-tile" data-cam-tile="original">
+          <div class="fv-cam-img-box">
+            {% if inspection.image_url %}
+              <img
+                src="{{ inspection.image_url }}"
+                alt="Original uploaded produce image"
+                data-lightbox
+                data-caption="Original Uploaded Image"
+              >
+            {% else %}
+              <div class="fv-img-empty"><p>Original unavailable</p></div>
+            {% endif %}
+          </div>
+          <figcaption>
+            <strong>Original</strong>
+            <span>Uploaded photo</span>
+          </figcaption>
+        </figure>
+
+        <figure class="fv-cam-tile" data-cam-tile="heatmap">
+          <div class="fv-cam-img-box">
+            {% set primary_cam = inspection.overlay_url or inspection.heatmap_url %}
+            {% if primary_cam %}
+              <img
+                id="fvCamHeatmapImg"
+                src="{{ primary_cam }}"
+                data-overlay-src="{{ inspection.overlay_url or '' }}"
+                data-raw-src="{{ inspection.heatmap_url or '' }}"
+                alt="Grad-CAM heatmap visualization"
+                data-lightbox
+                data-caption="Grad-CAM Attention Heatmap"
+              >
+              {% if inspection.overlay_url and inspection.heatmap_url %}
+                <button type="button" class="fv-blend-chip" id="fvBlendToggle" data-state="overlay" title="Switch between blended overlay and raw heatmap">
+                  Overlay
+                </button>
+              {% endif %}
+            {% else %}
+              <div class="fv-img-empty"><p>Heatmap unavailable</p></div>
+            {% endif %}
+          </div>
+          <figcaption>
+            <strong>Heatmap</strong>
+            <span id="fvCamSubLabel">{% if inspection.overlay_url %}Blended Grad-CAM focus{% else %}Activation map{% endif %}</span>
+          </figcaption>
+        </figure>
+      </div>
+
+      <div class="fv-heat-legend" aria-label="Heatmap color scale">
+        <span>Low influence</span>
+        <div class="fv-heat-bar"></div>
+        <span>High influence</span>
+      </div>
+    </section>
+  </div>
+
+  <!-- Food Safety Notice -->
+  <aside class="fv-glass fv-safety-strip fv-fade" style="--fv-delay: 340ms;" role="note">
+    <span class="fv-safety-icon" aria-hidden="true">ℹ️</span>
+    <p><strong>Food Safety Note:</strong> {{ safety_disclaimer }}</p>
+  </aside>
+</div>
+{% endblock %}

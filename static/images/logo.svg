@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-label="FreshVision AI Logo">
+  <defs>
+    <linearGradient id="fvGrad" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#16a34a"/>
+      <stop offset="100%" stop-color="#064e3b"/>
+    </linearGradient>
+    <linearGradient id="fvLeaf" x1="18" y1="14" x2="48" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#bbf7d0"/>
+      <stop offset="100%" stop-color="#ffffff"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#fvGrad)"/>
+  <!-- Scan corners -->
+  <path d="M13 22V15a2 2 0 0 1 2-2h7M42 13h7a2 2 0 0 1 2 2v7M51 42v7a2 2 0 0 1-2 2h-7M22 51h-7a2 2 0 0 1-2-2v-7" stroke="#86efac" stroke-width="2.5" stroke-linecap="round"/>
+  <!-- Stylized leaf + eye -->
+  <path d="M46 18C32 18 20 26 20 42c16 0 26-10 26-24Z" fill="url(#fvLeaf)"/>
+  <path d="M21 42c5-6 12-12 22-19" stroke="#065f46" stroke-width="2.4" stroke-linecap="round"/>
+  <circle cx="33" cy="31" r="3.5" fill="#16a34a" stroke="#064e3b" stroke-width="1.5"/>
+</svg>

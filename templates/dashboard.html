@@ -1,0 +1,235 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <span class="eyebrow">Quality Analytics Overview</span>
+    <h1>Inspection Dashboard</h1>
+    <p class="page-subtitle">Real-time metrics computed from your local SQLite inspection database and trained model artifacts.</p>
+  </div>
+  <div class="header-actions">
+    <a href="{{ url_for('download_csv') }}" class="btn btn-outline">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      Export CSV
+    </a>
+    <a href="{{ url_for('index') }}" class="btn btn-primary">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      Quick Inspect
+    </a>
+  </div>
+</div>
+
+<!-- KPI Cards -->
+<section class="kpi-grid">
+  <div class="kpi-card">
+    <div class="kpi-label">Total Inspections</div>
+    <div class="kpi-value">{{ stats.total_inspections }}</div>
+    <div class="kpi-foot">Recorded in local SQLite</div>
+  </div>
+  <div class="kpi-card kpi-fresh">
+    <div class="kpi-label">Fresh Produce</div>
+    <div class="kpi-value">{{ stats.fresh_count }}</div>
+    <div class="kpi-foot">{{ stats.fresh_rate }}% of total inspections</div>
+  </div>
+  <div class="kpi-card kpi-rotten">
+    <div class="kpi-label">Rotten Produce</div>
+    <div class="kpi-value">{{ stats.rotten_count }}</div>
+    <div class="kpi-foot">Flagged spoilage indicators</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Average Confidence</div>
+    <div class="kpi-value">{{ "%.1f"|format(stats.avg_confidence) }}%</div>
+    <div class="kpi-foot">Across completed scans</div>
+  </div>
+</section>
+
+<!-- Charts & Model Overview -->
+<section class="dashboard-two-col">
+  <div class="panel">
+    <div class="panel-header">
+      <h2>Freshness Distribution</h2>
+      <span class="badge-subtle">Live SQLite Data</span>
+    </div>
+    {% if stats.total_inspections > 0 %}
+      <div class="donut-layout">
+        <div class="donut-wrap">
+          <svg viewBox="0 0 42 42" class="donut-svg" aria-label="Fresh vs Rotten ratio">
+            <circle cx="21" cy="21" r="15.915" fill="transparent" stroke="#fee2e2" stroke-width="6"></circle>
+            <circle cx="21" cy="21" r="15.915" fill="transparent" stroke="#16a34a" stroke-width="6"
+              stroke-dasharray="{{ stats.fresh_rate }} {{ 100 - stats.fresh_rate }}"
+              stroke-dashoffset="25"></circle>
+          </svg>
+          <div class="donut-center">
+            <span class="donut-pct">{{ stats.fresh_rate }}%</span>
+            <span class="donut-sub">Fresh</span>
+          </div>
+        </div>
+        <div class="donut-legend">
+          <div class="legend-row">
+            <span class="legend-dot fresh"></span>
+            <span>Fresh Produce</span>
+            <strong>{{ stats.fresh_count }}</strong>
+          </div>
+          <div class="legend-row">
+            <span class="legend-dot rotten"></span>
+            <span>Rotten Produce</span>
+            <strong>{{ stats.rotten_count }}</strong>
+          </div>
+          {% if stats.by_produce %}
+            <div class="produce-bars">
+              <div class="subhead">Top Inspected Categories</div>
+              {% for row in stats.by_produce[:5] %}
+                {% set pct = (row.total / stats.total_inspections * 100) if stats.total_inspections else 0 %}
+                <div class="bar-row">
+                  <div class="bar-meta">
+                    <span>{{ row.produce_category }}</span>
+                    <span>{{ row.total }} ({{ row.fresh_count }}F / {{ row.rotten_count }}R)</span>
+                  </div>
+                  <div class="bar-track">
+                    <div class="bar-fill" style="width: {{ pct }}%"></div>
+                  </div>
+                </div>
+              {% endfor %}
+            </div>
+          {% endif %}
+        </div>
+      </div>
+    {% else %}
+      <div class="empty-state compact">
+        <p>No inspections recorded yet. Upload your first produce image to populate live analytics.</p>
+        <a href="{{ url_for('index') }}" class="btn btn-sm btn-primary">Inspect First Image</a>
+      </div>
+    {% endif %}
+  </div>
+
+  <div class="panel">
+    <div class="panel-header">
+      <h2>Model &amp; Evaluation Status</h2>
+      {% if model_info.ready %}
+        <span class="badge badge-fresh">Ready</span>
+      {% else %}
+        <span class="badge badge-warn">Setup Required</span>
+      {% endif %}
+    </div>
+
+    <div class="spec-list">
+      <div class="spec-row"><span>Architecture</span><strong>EfficientNet-B0 (Transfer Learning)</strong></div>
+      <div class="spec-row"><span>Model Artifact</span><strong>{% if model_info.model_exists %}{{ model_info.model_size_mb }} MB (.keras){% else %}Not trained yet{% endif %}</strong></div>
+      <div class="spec-row"><span>Classes Loaded</span><strong>{{ model_info.num_classes if model_info.num_classes else '—' }}</strong></div>
+      <div class="spec-row"><span>Dataset Images</span><strong>{{ dataset_summary.train }} train / {{ dataset_summary.validation }} val / {{ dataset_summary.test }} test</strong></div>
+
+      {% if model_info.evaluation_metrics and model_info.evaluation_metrics.accuracy is defined %}
+        <div class="spec-divider"></div>
+        <div class="spec-row"><span>Test Accuracy</span><strong class="text-green">{{ "%.2f"|format(model_info.evaluation_metrics.accuracy * 100) }}%</strong></div>
+        <div class="spec-row"><span>Macro Precision</span><strong>{{ "%.2f"|format(model_info.evaluation_metrics.precision_macro * 100) }}%</strong></div>
+        <div class="spec-row"><span>Macro Recall</span><strong>{{ "%.2f"|format(model_info.evaluation_metrics.recall_macro * 100) }}%</strong></div>
+        <div class="spec-row"><span>Macro F1-Score</span><strong>{{ "%.2f"|format(model_info.evaluation_metrics.f1_macro * 100) }}%</strong></div>
+      {% else %}
+        <div class="spec-divider"></div>
+        <p class="muted-note">
+          Evaluation metrics are not yet available. No numbers are fabricated.
+          Run <code>python train.py</code> followed by <code>python evaluate.py</code> to generate real metrics and plots.
+        </p>
+      {% endif %}
+    </div>
+  </div>
+</section>
+
+<!-- Training & Evaluation Graphs (shown only when real files exist) -->
+{% if available_graphs.training_curves or available_graphs.confusion_matrix or available_graphs.per_class_f1 or available_graphs.class_distribution %}
+<section class="panel">
+  <div class="panel-header">
+    <h2>Model Training &amp; Evaluation Artifacts</h2>
+    <span class="badge-subtle">Generated from actual training runs</span>
+  </div>
+  <div class="graphs-grid">
+    {% if available_graphs.training_curves %}
+      <figure class="graph-card">
+        <img src="{{ url_for('media_graph', filename='training_curves.png') }}" alt="Training accuracy and loss curves" data-lightbox data-caption="Training & Validation Accuracy and Loss">
+        <figcaption>Accuracy &amp; Loss Curves</figcaption>
+      </figure>
+    {% endif %}
+    {% if available_graphs.confusion_matrix %}
+      <figure class="graph-card">
+        <img src="{{ url_for('media_graph', filename='confusion_matrix.png') }}" alt="Confusion matrix" data-lightbox data-caption="Test Set Confusion Matrix">
+        <figcaption>Test Set Confusion Matrix</figcaption>
+      </figure>
+    {% endif %}
+    {% if available_graphs.per_class_f1 %}
+      <figure class="graph-card">
+        <img src="{{ url_for('media_graph', filename='per_class_f1.png') }}" alt="Per-class F1 scores" data-lightbox data-caption="Per-Class F1-Score (Test Set)">
+        <figcaption>Per-Class F1-Score</figcaption>
+      </figure>
+    {% endif %}
+    {% if available_graphs.class_distribution %}
+      <figure class="graph-card">
+        <img src="{{ url_for('media_graph', filename='class_distribution.png') }}" alt="Dataset class distribution" data-lightbox data-caption="Dataset Class Distribution">
+        <figcaption>Dataset Class Distribution</figcaption>
+      </figure>
+    {% endif %}
+  </div>
+</section>
+{% endif %}
+
+<!-- Recent Inspections -->
+<section class="panel">
+  <div class="panel-header">
+    <h2>Recent Inspection History</h2>
+    <a href="{{ url_for('history') }}" class="link-accent">View all &rarr;</a>
+  </div>
+  {% if recent_inspections %}
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Sample</th>
+            <th>Inspection ID</th>
+            <th>Produce</th>
+            <th>Result</th>
+            <th>Confidence</th>
+            <th>Timestamp</th>
+            <th class="text-right">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in recent_inspections %}
+            <tr>
+              <td>
+                {% if item.image_url %}
+                  <img src="{{ item.image_url }}" alt="{{ item.produce_category }}" class="table-thumb">
+                {% else %}
+                  <div class="table-thumb placeholder"></div>
+                {% endif %}
+              </td>
+              <td><span class="mono">{{ item.inspection_id }}</span></td>
+              <td><strong>{{ item.produce_category }}</strong></td>
+              <td>
+                {% set fr = item.freshness_result|lower %}
+                <span class="badge {% if fr == 'fresh' %}badge-fresh{% elif fr == 'rotten' %}badge-rotten{% else %}badge-warn{% endif %}">
+                  {{ item.freshness_result }}
+                </span>
+              </td>
+              <td>
+                {% set fr = item.freshness_result|lower %}
+                <div class="conf-cell">
+                  <span>{{ "%.1f"|format(item.confidence_pct) }}%</span>
+                  <div class="mini-bar"><div class="mini-bar-fill {% if fr == 'fresh' %}fresh{% elif fr == 'rotten' %}rotten{% else %}unknown{% endif %}" style="width: {{ item.confidence_pct }}%"></div></div>
+                </div>
+              </td>
+              <td class="muted">{{ item.created_at }}</td>
+              <td class="text-right">
+                <a href="{{ url_for('results', inspection_id=item.inspection_id) }}" class="btn btn-sm btn-outline">View</a>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty-state compact">
+      <p>Your recent inspections will appear here once you analyze an image.</p>
+    </div>
+  {% endif %}
+</section>
+{% endblock %}

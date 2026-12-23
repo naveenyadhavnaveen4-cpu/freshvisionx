@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% block title %}Inspect Produce — {{ app_name }}{% endblock %}
+
+{% block content %}
+<section class="hero-section">
+  <div class="hero-copy">
+    <span class="eyebrow">Computer Vision Quality Control</span>
+    <h1>Inspect Produce Freshness with <span class="text-gradient">Explainable AI</span></h1>
+    <p class="hero-lead">
+      Upload a photo of any fruit or vegetable. Our EfficientNet-B0 deep learning pipeline identifies
+      the produce category, classifies it as <strong>Fresh</strong> or <strong>Rotten</strong>, highlights
+      decision regions using real <strong>Grad-CAM</strong> heatmaps, and generates downloadable inspection reports.
+    </p>
+
+    <div class="hero-metrics">
+      <div class="mini-stat">
+        <span class="mini-stat-value">{{ stats.total_inspections }}</span>
+        <span class="mini-stat-label">Total Inspections</span>
+      </div>
+      <div class="mini-stat">
+        <span class="mini-stat-value text-green">{{ stats.fresh_count }}</span>
+        <span class="mini-stat-label">Fresh Detected</span>
+      </div>
+      <div class="mini-stat">
+        <span class="mini-stat-value text-red">{{ stats.rotten_count }}</span>
+        <span class="mini-stat-label">Rotten Flagged</span>
+      </div>
+    </div>
+
+    <div class="hero-actions-secondary">
+      <a href="{{ url_for('dashboard') }}" class="btn btn-outline">Open Dashboard</a>
+      <a href="{{ url_for('history') }}" class="btn btn-ghost">View History &rarr;</a>
+    </div>
+  </div>
+
+  <div class="upload-card">
+    <div class="upload-card-header">
+      <h2>Quick Image Inspection</h2>
+      <p>Supports JPG, JPEG, and PNG up to 10 MB</p>
+    </div>
+
+    {% if not model_status.ready %}
+      <div class="model-banner">
+        <strong>Trained model not detected yet</strong>
+        <p>
+          Place the 20-class produce dataset in <code>dataset/</code> and run
+          <code>python train.py</code> to create <code>model/freshvision_efficientnetb0.keras</code>.
+          You can still explore the Dashboard, History, and Report workflows.
+        </p>
+      </div>
+    {% endif %}
+
+    <form id="inspectForm" action="{{ url_for('predict') }}" method="POST" enctype="multipart/form-data" novalidate>
+      <input type="file" id="imageInput" name="image" accept=".jpg,.jpeg,.png,image/jpeg,image/png" hidden>
+
+      <div id="dropZone" class="drop-zone" tabindex="0" role="button" aria-label="Upload produce image">
+        <div id="dropPlaceholder" class="drop-placeholder">
+          <div class="upload-icon-wrap">
+            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="17 8 12 3 7 8"/>
+              <line x1="12" y1="3" x2="12" y2="15"/>
+            </svg>
+          </div>
+          <p class="drop-title">Drag &amp; drop your produce image here</p>
+          <p class="drop-sub">or <span class="link-accent">browse from your device</span></p>
+          <div class="format-chips">
+            <span>JPG</span><span>JPEG</span><span>PNG</span>
+          </div>
+        </div>
+
+        <div id="previewWrap" class="preview-wrap hidden">
+          <img id="previewImage" src="" alt="Uploaded produce preview">
+          <div class="preview-meta">
+            <div>
+              <div id="previewName" class="preview-name">image.jpg</div>
+              <div id="previewSize" class="preview-size">0 KB</div>
+            </div>
+            <div class="preview-buttons">
+              <button type="button" id="replaceBtn" class="btn btn-sm btn-outline">Replace</button>
+              <button type="button" id="removeBtn" class="btn btn-sm btn-danger-soft">Remove</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="clientError" class="client-error hidden" role="alert"></div>
+
+      <button type="submit" id="analyseBtn" class="btn btn-primary btn-block" disabled>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+        </svg>
+        <span id="analyseBtnText">Analyse Image</span>
+      </button>
+
+      <div id="analyzingOverlay" class="analyzing-overlay hidden" aria-live="polite">
+        <div class="spinner"></div>
+        <div class="analyzing-title">Analyzing produce quality...</div>
+        <p class="analyzing-sub">Running EfficientNet-B0 inference &amp; computing Grad-CAM heatmap</p>
+      </div>
+    </form>
+
+    <div class="disclaimer-inline">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+      <span>Predictions are visual AI estimates and not a guarantee of food safety.</span>
+    </div>
+  </div>
+</section>
+
+<section class="features-grid">
+  <article class="feature-card">
+    <div class="feature-icon">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+    </div>
+    <h3>EfficientNet-B0 Backbone</h3>
+    <p>Two-stage transfer learning with frozen head training and fine-tuned top convolutional layers for accurate multi-class classification.</p>
+  </article>
+
+  <article class="feature-card">
+    <div class="feature-icon">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 9 9"/><circle cx="12" cy="12" r="3"/></svg>
+    </div>
+    <h3>Real Grad-CAM Explainability</h3>
+    <p>Live TensorFlow GradientTape saliency maps reveal exactly which surface regions influenced each Fresh or Rotten prediction.</p>
+  </article>
+
+  <article class="feature-card">
+    <div class="feature-icon">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+    </div>
+    <h3>PDF &amp; CSV Reports</h3>
+    <p>Export branded ReportLab PDF inspection certificates with embedded heatmaps, plus full SQLite history in CSV format.</p>
+  </article>
+
+  <article class="feature-card">
+    <div class="feature-icon">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+    </div>
+    <h3>Local Inspection Archive</h3>
+    <p>Every inspection is automatically persisted locally in SQLite for auditing, search, trend tracking, and quality review.</p>
+  </article>
+</section>
+{% endblock %}

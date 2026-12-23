@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}Inspection History — {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <span class="eyebrow">SQLite Local Archive</span>
+    <h1>Inspection History</h1>
+    <p class="page-subtitle">Browse, filter, download PDF reports, or export your inspection records as CSV.</p>
+  </div>
+  <div class="header-actions">
+    <a href="{{ url_for('download_csv', q=search, status=status_filter) }}" class="btn btn-outline">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      Export CSV
+    </a>
+    <a href="{{ url_for('index') }}" class="btn btn-primary">+ New Inspection</a>
+  </div>
+</div>
+
+<section class="panel">
+  <form method="GET" action="{{ url_for('history') }}" class="filter-bar">
+    <div class="search-wrap">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input type="text" name="q" value="{{ search }}" placeholder="Search by ID, produce category, or filename..." aria-label="Search inspections">
+    </div>
+    <div class="filter-pills">
+      <a href="{{ url_for('history', q=search) }}" class="pill {% if not status_filter %}active{% endif %}">All ({{ stats.total_inspections }})</a>
+      <a href="{{ url_for('history', q=search, status='fresh') }}" class="pill {% if status_filter == 'fresh' %}active{% endif %}">Fresh ({{ stats.fresh_count }})</a>
+      <a href="{{ url_for('history', q=search, status='rotten') }}" class="pill {% if status_filter == 'rotten' %}active{% endif %}">Rotten ({{ stats.rotten_count }})</a>
+    </div>
+    <button type="submit" class="btn btn-sm btn-outline">Search</button>
+  </form>
+
+  {% if inspections %}
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Preview</th>
+            <th>Inspection ID</th>
+            <th>Filename</th>
+            <th>Produce</th>
+            <th>Freshness</th>
+            <th>Confidence</th>
+            <th>Timestamp</th>
+            <th class="text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in inspections %}
+            <tr>
+              <td>
+                {% if item.image_url %}
+                  <img src="{{ item.image_url }}" alt="{{ item.produce_category }}" class="table-thumb" data-lightbox data-caption="{{ item.produce_category }} — {{ item.freshness_result }}">
+                {% else %}
+                  <div class="table-thumb placeholder"></div>
+                {% endif %}
+              </td>
+              <td><span class="mono">{{ item.inspection_id }}</span></td>
+              <td class="filename-cell" title="{{ item.original_filename or item.image_filename }}">{{ item.original_filename or item.image_filename }}</td>
+              <td><strong>{{ item.produce_category }}</strong></td>
+              <td>
+                {% set fr = item.freshness_result|lower %}
+                <span class="badge {% if fr == 'fresh' %}badge-fresh{% elif fr == 'rotten' %}badge-rotten{% else %}badge-warn{% endif %}">
+                  {{ item.freshness_result }}
+                </span>
+              </td>
+              <td>
+                {% set fr = item.freshness_result|lower %}
+                <div class="conf-cell">
+                  <span>{{ "%.1f"|format(item.confidence_pct) }}%</span>
+                  <div class="mini-bar"><div class="mini-bar-fill {% if fr == 'fresh' %}fresh{% elif fr == 'rotten' %}rotten{% else %}unknown{% endif %}" style="width: {{ item.confidence_pct }}%"></div></div>
+                </div>
+              </td>
+              <td class="muted">{{ item.created_at }}</td>
+              <td class="text-right actions-cell">
+                <a href="{{ url_for('results', inspection_id=item.inspection_id) }}" class="btn btn-sm btn-outline">View</a>
+                <a href="{{ url_for('download_pdf', inspection_id=item.inspection_id) }}" class="btn btn-sm btn-ghost" title="Download PDF">PDF</a>
+                <form method="POST" action="{{ url_for('delete_record', inspection_id=item.inspection_id) }}" class="inline-form" onsubmit="return confirm('Delete inspection {{ item.inspection_id }}?');">
+                  <button type="submit" class="btn btn-sm btn-danger-soft" title="Delete record">Delete</button>
+                </form>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty-state">
+      <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+      <h3>No inspections found</h3>
+      <p>{% if search or status_filter %}Try clearing your search filter or inspect a new image.{% else %}Upload your first fruit or vegetable image to start tracking freshness history.{% endif %}</p>
+      <a href="{{ url_for('index') }}" class="btn btn-primary">Inspect an Image</a>
+    </div>
+  {% endif %}
+</section>
+{% endblock %}
